@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Karina Stellar - Solar Map</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { margin: 0; font-family: sans-serif; }
+        #map { height: 100vh; width: 100%; }
+        
+        /* Simple styling for the popup */
+        .popup-content h3 { margin: 0 0 5px 0; color: #d35400; }
+        .popup-content p { margin: 5px 0; font-size: 14px; }
+        .data-label { font-weight: bold; color: #555; }
+    </style>
+</head>
+<body>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        // 1. Initialize Map centered on Garissa, Kenya
+        var map = L.map('map').setView([0.453, 39.646], 8);
+
+        // 2. Add Satellite View
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri'
+        }).addTo(map);
+
+        // 3. Create a placeholder for the popup
+        var popup = L.popup();
+
+        // 4. THE MAGIC: What happens when you click the map
+        map.on('click', async function(e) {
+            var lat = e.latlng.lat.toFixed(4); // Latitude
+            var lng = e.latlng.lng.toFixed(4); // Longitude
+
+            // Show a "Loading..." message immediately
+            popup
+                .setLatLng(e.latlng)
+                .setContent("<b>Contacting NASA...</b><br>Fetching solar data for this location.")
+                .openOn(map);
+
+            // 5. Construct the NASA API URL
+            // We ask for: T2M (Temperature) and ALLSKY_SFC_SW_DWN (Solar Irradiance)
+            var url = `https://power.larc.nasa.gov/api/temporal/climatology/point?parameters=T2M,ALLSKY_SFC_SW_DWN&community=RE&longitude=${lng}&latitude=${lat}&format=JSON`;
+
+            try {
+                // Fetch data from NASA
+                var response = await fetch(url);
+                var data = await response.json();
+
+                // 6. Extract the Annual Averages from the complicated NASA data
+                // "properties" -> "parameter" -> "ALLSKY..." -> "ANN" (Annual Average)
+                var solar = data.properties.parameter.ALLSKY_SFC_SW_DWN.ANN;
+                var temp = data.properties.parameter.T2M.ANN;
+
+                // 7. Update the popup with the real data
+                popup.setContent(`
+                    <div class="popup-content">
+                        <h3>Site Analysis</h3>
+                        <p><span class="data-label">Coordinates:</span> ${lat}, ${lng}</p>
+                        <p><span class="data-label">Solar Irradiance:</span> <b>${solar} kWh/m²/day</b></p>
+                        <p><span class="data-label">Avg Temp:</span> ${temp} °C</p>
+                        <p style="font-size:12px; color:green;"><i>Source: NASA POWER API</i></p>
+                    </div>
+                `);
+
+            } catch (error) {
+                console.error(error);
+                popup.setContent("<b>Error</b><br>Could not reach NASA servers. Try again.");
+            }
+        });
+    </script>
+</body>
+</html>
